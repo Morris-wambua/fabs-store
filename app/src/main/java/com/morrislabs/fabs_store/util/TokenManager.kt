@@ -1,29 +1,22 @@
 package com.morrislabs.fabs_store.util
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Base64
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.core.content.edit
 import org.json.JSONObject
+import java.io.IOException
+import java.security.GeneralSecurityException
 
 class TokenManager private constructor(context: Context) {
     private val appContext = context.applicationContext
-
-    private val masterKey = MasterKey.Builder(appContext)
-        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-        .build()
-
-    private val sharedPreferences = EncryptedSharedPreferences.create(
-        appContext,
-        "store_auth_prefs",
-        masterKey,
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-    )
+    private val sharedPreferences = createEncryptedPreferences(appContext)
 
     companion object {
+        private const val PREFS_NAME = "store_auth_prefs"
         private const val KEY_TOKEN = "auth_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"
         private const val KEY_USER_ID = "user_id"
@@ -40,6 +33,34 @@ class TokenManager private constructor(context: Context) {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: TokenManager(context.applicationContext).also { INSTANCE = it }
             }
+        }
+
+        private fun createEncryptedPreferences(context: Context): SharedPreferences {
+            return try {
+                openEncryptedPreferences(context)
+            } catch (exception: GeneralSecurityException) {
+                Log.w(TAG, "Encrypted auth preferences are unreadable. Clearing local session.", exception)
+                context.deleteSharedPreferences(PREFS_NAME)
+                openEncryptedPreferences(context)
+            } catch (exception: IOException) {
+                Log.w(TAG, "Encrypted auth preferences are unreadable. Clearing local session.", exception)
+                context.deleteSharedPreferences(PREFS_NAME)
+                openEncryptedPreferences(context)
+            }
+        }
+
+        private fun openEncryptedPreferences(context: Context): SharedPreferences {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+
+            return EncryptedSharedPreferences.create(
+                context,
+                PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
         }
     }
 

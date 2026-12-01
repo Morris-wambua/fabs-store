@@ -1,6 +1,7 @@
 package com.morrislabs.fabs_store
 
 import android.content.Intent
+import android.app.Application
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -64,9 +65,12 @@ import com.morrislabs.fabs_store.ui.screens.storeonboarding.BusinessHoursStepScr
 import com.morrislabs.fabs_store.ui.screens.storeonboarding.StoreInfoStepScreen
 import com.morrislabs.fabs_store.ui.screens.storeonboarding.StoreLocationStepScreen
 import com.morrislabs.fabs_store.ui.theme.FabsstoreTheme
+import com.morrislabs.fabs_store.ui.viewmodel.ApplicationViewModelFactory
 import com.morrislabs.fabs_store.ui.viewmodel.AuthViewModel
 import com.morrislabs.fabs_store.ui.viewmodel.ChatViewModel
 import com.morrislabs.fabs_store.ui.viewmodel.CreateStoreWizardViewModel
+import com.morrislabs.fabs_store.ui.viewmodel.ServicesViewModel
+import com.morrislabs.fabs_store.ui.viewmodel.StoreViewModel
 import com.morrislabs.fabs_store.ui.viewmodel.PostViewModel
 import com.morrislabs.fabs_store.ui.viewmodel.ReviewViewModel
 import com.morrislabs.fabs_store.ui.viewmodel.WalletViewModel
@@ -123,18 +127,21 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun StoreApp(
     initialDeepLinkRoute: String? = null,
-    onDeepLinkConsumed: () -> Unit = {},
-    authViewModel: AuthViewModel = viewModel()
+    onDeepLinkConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val navController = rememberNavController()
-    val storeViewModel: com.morrislabs.fabs_store.ui.viewmodel.StoreViewModel = viewModel()
-    val servicesViewModel: com.morrislabs.fabs_store.ui.viewmodel.ServicesViewModel = viewModel()
-    val postViewModel: PostViewModel = viewModel()
-    val reviewViewModel: ReviewViewModel = viewModel()
-    val chatViewModel: ChatViewModel = viewModel()
-    val walletViewModel: WalletViewModel = viewModel()
+    val viewModelFactory = remember(context) {
+        ApplicationViewModelFactory(context.applicationContext as Application)
+    }
+    val authViewModel: AuthViewModel = viewModel(factory = viewModelFactory)
+    val storeViewModel: StoreViewModel = viewModel(factory = viewModelFactory)
+    val servicesViewModel: ServicesViewModel = viewModel(factory = viewModelFactory)
+    val postViewModel: PostViewModel = viewModel(factory = viewModelFactory)
+    val reviewViewModel: ReviewViewModel = viewModel(factory = viewModelFactory)
+    val chatViewModel: ChatViewModel = viewModel(factory = viewModelFactory)
+    val walletViewModel: WalletViewModel = viewModel(factory = viewModelFactory)
     val uiScope = rememberCoroutineScope()
     val tokenManager = remember(context) { TokenManager.getInstance(context) }
     var isLoggedIn by remember { mutableStateOf(authViewModel.isLoggedIn()) }
@@ -251,7 +258,8 @@ fun StoreApp(
                 },
                 onForgotPassword = {
                     navController.navigate("forgot_password")
-                }
+                },
+                authViewModel = authViewModel
             )
         }
 
@@ -265,13 +273,15 @@ fun StoreApp(
                     navController.navigate("home") {
                         popUpTo("register") { inclusive = true }
                     }
-                }
+                },
+                authViewModel = authViewModel
             )
         }
 
         composable("forgot_password") {
             ResetPasswordScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                authViewModel = authViewModel
             )
         }
 
@@ -348,7 +358,10 @@ fun StoreApp(
                 val parentEntry = remember(navController) {
                     navController.getBackStackEntry("create_store")
                 }
-                val wizardViewModel: CreateStoreWizardViewModel = viewModel(parentEntry)
+                val wizardViewModel: CreateStoreWizardViewModel = viewModel(
+                    viewModelStoreOwner = parentEntry,
+                    factory = viewModelFactory
+                )
                 StoreInfoStepScreen(
                     wizardViewModel = wizardViewModel,
                     onNavigateBack = { navController.popBackStack() },
@@ -360,7 +373,10 @@ fun StoreApp(
                 val parentEntry = remember(navController) {
                     navController.getBackStackEntry("create_store")
                 }
-                val wizardViewModel: CreateStoreWizardViewModel = viewModel(parentEntry)
+                val wizardViewModel: CreateStoreWizardViewModel = viewModel(
+                    viewModelStoreOwner = parentEntry,
+                    factory = viewModelFactory
+                )
                 StoreLocationStepScreen(
                     wizardViewModel = wizardViewModel,
                     onNavigateBack = { navController.popBackStack() },
@@ -372,7 +388,10 @@ fun StoreApp(
                 val parentEntry = remember(navController) {
                     navController.getBackStackEntry("create_store")
                 }
-                val wizardViewModel: CreateStoreWizardViewModel = viewModel(parentEntry)
+                val wizardViewModel: CreateStoreWizardViewModel = viewModel(
+                    viewModelStoreOwner = parentEntry,
+                    factory = viewModelFactory
+                )
                 BusinessHoursStepScreen(
                     wizardViewModel = wizardViewModel,
                     onNavigateBack = { navController.popBackStack() },
@@ -515,7 +534,8 @@ fun StoreApp(
                     navController.navigate("login") {
                         popUpTo("home") { inclusive = true }
                     }
-                }
+                },
+                authViewModel = authViewModel
             )
         }
 
