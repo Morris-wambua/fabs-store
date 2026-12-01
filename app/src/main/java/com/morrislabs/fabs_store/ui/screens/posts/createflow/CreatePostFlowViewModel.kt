@@ -78,6 +78,10 @@ class CreatePostFlowViewModel(application: Application) : AndroidViewModel(appli
         _draft.update { it.copy(caption = caption) }
     }
 
+    fun restoreDraft(draft: CreatePostDraft) {
+        _draft.value = draft
+    }
+
     fun setTaggedStore(info: TaggedStoreInfo?) {
         _draft.update { it.copy(taggedStore = info) }
     }

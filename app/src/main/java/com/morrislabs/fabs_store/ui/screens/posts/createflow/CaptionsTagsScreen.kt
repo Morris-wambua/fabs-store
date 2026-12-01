@@ -1,5 +1,8 @@
 package com.morrislabs.fabs_store.ui.screens.posts.createflow
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,11 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material3.Button
@@ -35,16 +34,19 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.morrislabs.fabs_store.data.model.HashtagSuggestionDTO
+import com.morrislabs.fabs_store.data.model.PostType
 
 @Composable
 fun CaptionsTagsScreen(
@@ -150,10 +152,10 @@ fun CaptionsTagsScreen(
                 onValueChange = onCaptionChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(170.dp)
-                    .padding(top = 8.dp),
+                .height(170.dp)
+                .padding(top = 8.dp),
                 placeholder = {
-                    Text("Getting ready for the weekend ✨\n#hai", color = Color(0xFF94A3B8))
+                    Text("Write a caption…", color = Color(0xFF94A3B8))
                 },
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color(0x1A0CED5B),
@@ -166,10 +168,6 @@ fun CaptionsTagsScreen(
                 ),
                 shape = RoundedCornerShape(12.dp)
             )
-
-            PostOptionRow(Icons.Default.LocationOn, "Add Location")
-            PostOptionRow(Icons.Default.PersonAdd, "Tag People")
-            PostOptionRow(Icons.Default.Settings, "Advanced Post Settings")
 
             Box(modifier = Modifier.height(120.dp))
         }
@@ -196,6 +194,12 @@ fun CaptionsTagsScreen(
 
 @Composable
 private fun VideoSummaryCard(draft: CreatePostDraft) {
+    val context = LocalContext.current
+    val mediaName = remember(draft.mediaUri, draft.postType) {
+        readableMediaName(context, draft.mediaUri, draft.postType)
+    }
+    val selectedDurationMs = (draft.trim.endMs - draft.trim.startMs).coerceAtLeast(0L)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -226,17 +230,14 @@ private fun VideoSummaryCard(draft: CreatePostDraft) {
 
         Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
             Text(
-                text = draft.mediaUri?.lastPathSegment ?: "weekend_vibes_final.mp4",
+                text = mediaName,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = FontWeight.SemiBold
             )
-            val durationSec = (draft.trim.endMs - draft.trim.startMs) / 1000
-            val mins = durationSec / 60
-            val secs = durationSec % 60
             Text(
-                text = "%d:%02d • 1080p High Quality".format(mins, secs),
+                text = formatMediaDuration(selectedDurationMs),
                 color = Color(0xFF94A3B8),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 2.dp)
@@ -247,21 +248,23 @@ private fun VideoSummaryCard(draft: CreatePostDraft) {
     }
 }
 
-@Composable
-private fun PostOptionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0x1A0CED5B))
-            .border(1.dp, Color(0x220CED5B), RoundedCornerShape(10.dp))
-            .clickable { }
-            .padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = null, tint = Color(0xFF0CED5B))
-        Text(text = label, color = Color.White, modifier = Modifier.weight(1f).padding(start = 10.dp))
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color(0xFF94A3B8))
+private fun readableMediaName(context: Context, uri: Uri?, type: PostType): String {
+    if (uri == null) return if (type == PostType.VIDEO) "Video" else "Photo"
+
+    val resolvedName = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else null
+        }
+    }.getOrNull()
+    val name = resolvedName ?: uri.lastPathSegment
+    return when {
+        name.isNullOrBlank() || name.startsWith("video:") || name.startsWith("image:") ->
+            if (type == PostType.VIDEO) "Video" else "Photo"
+        else -> name
     }
+}
+
+private fun formatMediaDuration(durationMs: Long): String {
+    val totalSeconds = durationMs / 1_000
+    return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,10 +19,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.morrislabs.fabs_store.ui.screens.posts.createflow.CreatePostFlowRoutes
 import com.morrislabs.fabs_store.ui.screens.posts.createflow.CreatePostFlowViewModel
+import com.morrislabs.fabs_store.ui.screens.posts.createflow.CreatePostDraftStore
 import com.morrislabs.fabs_store.ui.screens.posts.createflow.CaptionsTagsScreen
 import com.morrislabs.fabs_store.ui.screens.posts.createflow.FiltersScreen
 import com.morrislabs.fabs_store.ui.screens.posts.createflow.OverlayItem
@@ -34,6 +37,7 @@ import com.morrislabs.fabs_store.ui.screens.posts.createflow.TextStickersScreen
 import com.morrislabs.fabs_store.ui.screens.posts.createflow.TrimCropScreen
 import com.morrislabs.fabs_store.ui.viewmodel.PostViewModel
 import com.morrislabs.fabs_store.ui.viewmodel.StoreViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun CreatePostScreen(
@@ -43,6 +47,8 @@ fun CreatePostScreen(
     onPostCreated: () -> Unit,
     onNavigateToLiveStream: () -> Unit
 ) {
+    val context = LocalContext.current
+    val draftStore = remember { CreatePostDraftStore(context) }
     val flowViewModel: CreatePostFlowViewModel = viewModel()
     val draft by flowViewModel.draft.collectAsState()
     val createPostState by postViewModel.createPostState.collectAsState()
@@ -60,10 +66,22 @@ fun CreatePostScreen(
     val isLoadingSounds = soundsState is StoreViewModel.LoadingState.Loading
     val isPublishing = uploadState is PostViewModel.UploadState.Uploading || createPostState is PostViewModel.CreatePostState.Loading
 
+    LaunchedEffect(Unit) {
+        draftStore.load()?.let(flowViewModel::restoreDraft)
+    }
+
+    LaunchedEffect(localError) {
+        if (localError?.startsWith("Draft saved") == true) {
+            delay(3_000)
+            localError = null
+        }
+    }
+
     LaunchedEffect(createPostState) {
         when (createPostState) {
             is PostViewModel.CreatePostState.Success -> {
                 flowViewModel.resetDraft()
+                draftStore.clear()
                 onPostCreated()
             }
 
@@ -78,7 +96,6 @@ fun CreatePostScreen(
     DisposableEffect(Unit) {
         onDispose {
             postViewModel.resetCreatePostState()
-            flowViewModel.resetDraft()
         }
     }
 
@@ -86,6 +103,11 @@ fun CreatePostScreen(
         returnRouteAfterSounds = returnTo
         postViewModel.loadTrendingSounds()
         currentRoute = CreatePostFlowRoutes.SOUNDS
+    }
+
+    fun saveDraft() {
+        draftStore.save(draft)
+        localError = "Draft saved on this device."
     }
 
     fun publishDraft() {
@@ -102,7 +124,7 @@ fun CreatePostScreen(
         postViewModel.uploadMedia(mediaUri) { mediaUrl, filename ->
             postViewModel.createPost(
                 storeId = storeId,
-                caption = draft.caption.ifBlank { "Fresh looks this week #FlashSale #StyleInspo #ShoppingDay" },
+                caption = draft.caption.trim(),
                 mediaUrl = mediaUrl,
                 filename = filename,
                 type = draft.postType,
@@ -167,7 +189,7 @@ fun CreatePostScreen(
                     viewModel = flowViewModel,
                     onBack = { currentRoute = CreatePostFlowRoutes.FILTERS },
                     onDone = { currentRoute = CreatePostFlowRoutes.TAG_STORE_DETAILS },
-                    onSaveDraft = { },
+                    onSaveDraft = ::saveDraft,
                     onSavePost = { currentRoute = CreatePostFlowRoutes.TAG_STORE_DETAILS }
                 )
             }
@@ -194,7 +216,7 @@ fun CreatePostScreen(
                     suggestions = hashtagSuggestions,
                     showSuggestions = showHashtagSuggestions,
                     onBack = { currentRoute = CreatePostFlowRoutes.TAG_STORE },
-                    onSaveDraft = { },
+                    onSaveDraft = ::saveDraft,
                     onCaptionChange = {
                         flowViewModel.setCaption(it)
                         postViewModel.onCaptionInputChanged(it)
@@ -230,8 +252,20 @@ fun CreatePostScreen(
         }
 
         localError?.let { message ->
-            Box(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)) {
-                Text(text = message, color = Color.Red)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 24.dp, end = 24.dp, bottom = 96.dp)
+                    .background(
+                        color = if (message.startsWith("Draft saved")) Color(0xFF1B3A27) else Color(0xFF4A1717),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = message,
+                    color = if (message.startsWith("Draft saved")) Color(0xFFB8F5C9) else Color(0xFFFECACA)
+                )
             }
         }
     }
